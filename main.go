@@ -15,9 +15,9 @@ func main() {
 	wrapped := apiCfg.middlewareMetricsInc(http.StripPrefix("/app", fs))
 
 	mux.Handle("/app/", wrapped)
-	mux.HandleFunc("/healthz", handler)
-	mux.HandleFunc("/metrics", apiCfg.handlerMetrics)
-	mux.HandleFunc("/reset", apiCfg.handlerReset)
+	mux.HandleFunc("GET /healthz", handler)
+	mux.HandleFunc("GET /metrics", apiCfg.handlerMetrics)
+	mux.HandleFunc("POST /reset", apiCfg.handlerReset)
 
 	server := http.Server{
 		Addr: 		":8080",
