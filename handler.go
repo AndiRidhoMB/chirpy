@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sync/atomic"
+    "strings"
 )
 
 
@@ -64,7 +65,8 @@ func (cfg *apiConfig) handlerValidateChirp(w http.ResponseWriter, r *http.Reques
         return
     }
 
-    writeJSON(w, http.StatusOK, map[string]any{"valid": true})
+    cleaned := cleanProfanity(req.Body)
+    writeJSON(w, http.StatusOK, map[string]any{"cleaned_body": cleaned})
 }
 
 
@@ -73,4 +75,16 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(status)
     w.Write(dat)
+}
+
+
+func cleanProfanity(s string) string {
+    bad := map[string]struct{}{"kerfuffle": {}, "sharbert": {}, "fornax": {}}
+    parts := strings.Split(s, " ")
+    for i, p := range parts {
+        if _, ok := bad[strings.ToLower(p)]; ok {
+            parts[i] = "****"
+        }
+    }
+    return strings.Join(parts, " ")
 }
