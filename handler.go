@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sync/atomic"
     "strings"
+
+    "github.com/AndiRidhoMB/chirpy/internal/database"
 )
 
 
@@ -18,6 +20,7 @@ func handler(w http.ResponseWriter, r *http.Request) {
 
 type apiConfig struct {
 	fileserverHits atomic.Int32
+    db *database.Queries
 }
 
 

@@ -3,12 +3,31 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
+	"database/sql"
+
+	"github.com/AndiRidhoMB/chirpy/internal/database"
+	"github.com/joho/godotenv"
+	_ "github.com/lib/pq"
 )
 
+
 func main() {
+	godotenv.Load()
+	dbURL := os.Getenv("DB_URL")
+	db, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.Ping(); err != nil {
+		log.Fatal(err)
+	}
+
+	dbQueries := database.New(db)
+	apiCfg := apiConfig{db: dbQueries}
+
 	mux := http.NewServeMux()
 
-	apiCfg := apiConfig{}
 	fs := http.FileServer(http.Dir(".")) // "." means current directory here
 	wrapped := apiCfg.middlewareMetricsInc(http.StripPrefix("/app", fs))
 
