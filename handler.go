@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"sync/atomic"
     "strings"
+    "time"
 
     "github.com/AndiRidhoMB/chirpy/internal/database"
+    "github.com/google/uuid"
 )
 
 
@@ -19,8 +21,9 @@ func handler(w http.ResponseWriter, r *http.Request) {
 
 
 type apiConfig struct {
-	fileserverHits atomic.Int32
-    db *database.Queries
+	fileserverHits  atomic.Int32
+    db              *database.Queries
+    platform        string
 }
 
 
@@ -48,8 +51,19 @@ func (cfg *apiConfig) handlerMetrics(w http.ResponseWriter, r *http.Request) {
 
 
 func (cfg *apiConfig) handlerReset(w http.ResponseWriter, r *http.Request) {
-	cfg.fileserverHits.Store(0)
-	w.WriteHeader(http.StatusOK)
+    if cfg.platform != "dev" {
+        http.Error(w, "forbidden", http.StatusForbidden)
+        return
+    }
+
+    _, err := cfg.db.Reset(r.Context())
+    if err != nil {
+        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "reset failed"})
+        return
+    }
+
+    cfg.fileserverHits.Store(0)
+    w.WriteHeader(http.StatusOK)
 }
 
 
@@ -90,4 +104,45 @@ func cleanProfanity(s string) string {
         }
     }
     return strings.Join(parts, " ")
+}
+
+
+type User struct {
+    ID        uuid.UUID `json:"id"`
+    CreatedAt time.Time `json:"created_at"`
+    UpdatedAt time.Time `json:"updated_at"`
+    Email     string    `json:"email"`
+}
+
+
+func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request) {
+    type parameters struct {
+        Email string `json:"email"`
+    }
+
+    decoder := json.NewDecoder(r.Body)
+    param := parameters{}
+    err := decoder.Decode(&param)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
+        return
+    }
+    if param.Email == "" {
+    writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
+    return
+    }
+
+    dbUser, err := cfg.db.CreateUser(r.Context(), param.Email)
+    if err != nil {
+        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Could not create user"})
+        return
+    }
+
+    resp := User{
+        ID:        dbUser.ID,
+        CreatedAt: dbUser.CreatedAt,
+        UpdatedAt: dbUser.UpdatedAt,
+        Email:     dbUser.Email,
+    }
+    writeJSON(w, http.StatusCreated, resp)
 }

@@ -7,7 +7,7 @@ import (
 	"database/sql"
 
 	"github.com/AndiRidhoMB/chirpy/internal/database"
-	"github.com/joho/godotenv"
+	"github.com/joho/godotenv" //we need this to load the .env file
 	_ "github.com/lib/pq"
 )
 
@@ -24,7 +24,11 @@ func main() {
 	}
 
 	dbQueries := database.New(db)
-	apiCfg := apiConfig{db: dbQueries}
+	platform := os.Getenv("PLATFORM")
+	apiCfg := apiConfig{
+		db: dbQueries,
+		platform: platform,
+	}
 
 	mux := http.NewServeMux()
 
@@ -36,6 +40,7 @@ func main() {
 	mux.HandleFunc("GET /admin/metrics", apiCfg.handlerMetrics)
 	mux.HandleFunc("POST /admin/reset", apiCfg.handlerReset)
 	mux.HandleFunc("POST /api/validate_chirp", apiCfg.handlerValidateChirp)
+	mux.HandleFunc("POST /api/users", apiCfg.handlerUsersCreate)
 
 	server := http.Server{
 		Addr: 		":8080",

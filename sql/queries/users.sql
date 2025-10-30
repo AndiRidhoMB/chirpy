@@ -7,3 +7,7 @@ VALUES (
     $1
 )
 RETURNING *;
+
+
+-- name: Reset :execrows
+DELETE FROM users;
