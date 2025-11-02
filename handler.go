@@ -67,26 +67,6 @@ func (cfg *apiConfig) handlerReset(w http.ResponseWriter, r *http.Request) {
 }
 
 
-func (cfg *apiConfig) handlerValidateChirp(w http.ResponseWriter, r *http.Request) {
-    type validateReq struct {
-        Body string `json:"body"`
-    }
-    var req validateReq
-    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Something went wrong"})
-        return
-    }
-
-    if len(req.Body) > 140 {
-        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Chirp is too long"})
-        return
-    }
-
-    cleaned := cleanProfanity(req.Body)
-    writeJSON(w, http.StatusOK, map[string]any{"cleaned_body": cleaned})
-}
-
-
 func writeJSON(w http.ResponseWriter, status int, v any) {
     dat, _ := json.Marshal(v)
     w.Header().Set("Content-Type", "application/json")
@@ -121,12 +101,15 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request)
     }
 
     decoder := json.NewDecoder(r.Body)
+    defer r.Body.Close()
+
     param := parameters{}
     err := decoder.Decode(&param)
     if err != nil {
         writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
         return
     }
+
     if param.Email == "" {
     writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
     return
@@ -143,6 +126,58 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request)
         CreatedAt: dbUser.CreatedAt,
         UpdatedAt: dbUser.UpdatedAt,
         Email:     dbUser.Email,
+    }
+    writeJSON(w, http.StatusCreated, resp)
+}
+
+
+type ChirpResponse struct {
+    ID          uuid.UUID   `json:"id"`
+    CreatedAt   time.Time   `json:"created_at"`
+    UpdatedAt   time.Time   `json:"updated_at"`
+    Body        string      `json:"body"`
+    UserID      uuid.UUID   `json:"user_id"`
+}
+
+
+func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
+    type parameters struct {
+        Body    string      `json:"body"`
+        UserID  uuid.UUID   `json:"user_id"`
+    }
+
+    decoder := json.NewDecoder(r.Body)
+    defer r.Body.Close()
+
+    var param parameters
+    err := decoder.Decode(&param)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
+        return
+    }
+
+    if len(param.Body) > 140 {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Chirp is too long"})
+        return
+    }
+
+    cleaned := cleanProfanity(param.Body)
+    
+    dbChirp, err := cfg.db.CreateChirp(r.Context(), database.CreateChirpParams{
+        Body:   cleaned,
+        UserID: param.UserID,
+    })
+    if err != nil {
+        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Could not create chirp"})
+        return
+    }
+
+    resp := ChirpResponse{
+        ID: dbChirp.ID,
+        CreatedAt: dbChirp.CreatedAt,
+        UpdatedAt: dbChirp.UpdatedAt,
+        Body: dbChirp.Body,
+        UserID: dbChirp.UserID,
     }
     writeJSON(w, http.StatusCreated, resp)
 }
