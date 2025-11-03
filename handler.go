@@ -203,3 +203,33 @@ func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
 
     writeJSON(w, http.StatusOK, resp)
 }
+
+
+func (cfg *apiConfig) handlerGetChirpByID(w http.ResponseWriter, r *http.Request) {
+    chirpIDString := r.PathValue("chirpID")
+    parsed, err := uuid.Parse(chirpIDString)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request"})
+        return
+    }
+
+    chirps, err := cfg.db.GetChirps(r.Context())
+    if err != nil {
+        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get the chirp"})
+        return
+    }
+
+    for _, chirp := range chirps {
+        if chirp.ID == parsed {
+            writeJSON(w, http.StatusOK, ChirpResponse {
+                ID:        chirp.ID,
+                CreatedAt: chirp.CreatedAt,
+                UpdatedAt: chirp.UpdatedAt,
+                Body:      chirp.Body,
+                UserID:    chirp.UserID,
+            })
+            return
+        }
+    }
+    writeJSON(w, http.StatusNotFound, map[string]any{"error": "the chirp does not exist"})
+}
