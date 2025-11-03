@@ -181,3 +181,25 @@ func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
     }
     writeJSON(w, http.StatusCreated, resp)
 }
+
+
+func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
+    rows, err := cfg.db.GetChirps(r.Context())
+    if err != nil {
+        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get chirps"})
+        return
+    }
+
+    resp := make([]ChirpResponse, 0, len(rows))
+    for _, c := range rows {
+        resp = append(resp, ChirpResponse{
+            ID:        c.ID,
+            CreatedAt: c.CreatedAt,
+            UpdatedAt: c.UpdatedAt,
+            Body:      c.Body,
+            UserID:    c.UserID,
+        })
+    }
+
+    writeJSON(w, http.StatusOK, resp)
+}
