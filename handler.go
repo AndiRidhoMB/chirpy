@@ -9,6 +9,7 @@ import (
     "time"
 
     "github.com/AndiRidhoMB/chirpy/internal/database"
+     "github.com/AndiRidhoMB/chirpy/internal/auth"
     "github.com/google/uuid"
 )
 
@@ -88,18 +89,19 @@ func cleanProfanity(s string) string {
 
 
 type User struct {
-    ID        uuid.UUID `json:"id"`
-    CreatedAt time.Time `json:"created_at"`
-    UpdatedAt time.Time `json:"updated_at"`
-    Email     string    `json:"email"`
+    ID          uuid.UUID   `json:"id"`
+    CreatedAt   time.Time   `json:"created_at"`
+    UpdatedAt   time.Time   `json:"updated_at"`
+    Email       string      `json:"email"`
 }
 
 
 func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request) {
     type parameters struct {
-        Email string `json:"email"`
+        Password    string      `json:"password"`   
+        Email       string      `json:"email"`
     }
-
+    
     decoder := json.NewDecoder(r.Body)
     defer r.Body.Close()
 
@@ -110,22 +112,31 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request)
         return
     }
 
-    if param.Email == "" {
+    if param.Email == "" || param.Password == "" {
     writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
     return
     }
 
-    dbUser, err := cfg.db.CreateUser(r.Context(), param.Email)
+    hashedPassword, err := auth.HashPassword(param.Password)
+    if err != nil {
+        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not hash password"})
+        return
+    }
+
+    dbUser, err := cfg.db.CreateUser(r.Context(), database.CreateUserParams{
+        Email:              param.Email,
+        HashedPassword:     hashedPassword,
+    })
     if err != nil {
         writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Could not create user"})
         return
     }
 
     resp := User{
-        ID:        dbUser.ID,
-        CreatedAt: dbUser.CreatedAt,
-        UpdatedAt: dbUser.UpdatedAt,
-        Email:     dbUser.Email,
+        ID:         dbUser.ID,
+        CreatedAt:  dbUser.CreatedAt,
+        UpdatedAt:  dbUser.UpdatedAt,
+        Email:      dbUser.Email,
     }
     writeJSON(w, http.StatusCreated, resp)
 }
@@ -232,4 +243,42 @@ func (cfg *apiConfig) handlerGetChirpByID(w http.ResponseWriter, r *http.Request
         }
     }
     writeJSON(w, http.StatusNotFound, map[string]any{"error": "the chirp does not exist"})
+}
+
+
+func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
+    type parameters struct {
+        Password    string  `json:"password"`
+        Email       string  `json:"email"`
+    }
+
+    decoder := json.NewDecoder(r.Body)
+    defer r.Body.Close()
+
+    param := parameters{}
+    err := decoder.Decode(&param)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
+        return
+    }
+
+    dbUser, err := cfg.db.GetUserByEmail(r.Context(), param.Email)
+    if err != nil {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "Incorrect email or password"})
+        return
+    }
+
+    passwordCheck, err := auth.CheckPasswordHash(param.Password, dbUser.HashedPassword)
+    if err != nil || passwordCheck == false {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "Incorrect email or password"})
+        return 
+    }
+
+    resp := User{
+        ID:         dbUser.ID,
+        CreatedAt:  dbUser.CreatedAt,
+        UpdatedAt:  dbUser.UpdatedAt,
+        Email:      dbUser.Email,
+    }
+    writeJSON(w, http.StatusOK, resp)
 }
