@@ -9,7 +9,7 @@ import (
     "time"
 
     "github.com/AndiRidhoMB/chirpy/internal/database"
-     "github.com/AndiRidhoMB/chirpy/internal/auth"
+    "github.com/AndiRidhoMB/chirpy/internal/auth"
     "github.com/google/uuid"
 )
 
