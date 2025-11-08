@@ -25,6 +25,7 @@ type apiConfig struct {
 	fileserverHits  atomic.Int32
     db              *database.Queries
     platform        string
+    jwtSecret       string
 }
 
 
@@ -93,6 +94,7 @@ type User struct {
     CreatedAt   time.Time   `json:"created_at"`
     UpdatedAt   time.Time   `json:"updated_at"`
     Email       string      `json:"email"`
+    Token       string      `json:"token"`
 }
 
 
@@ -154,7 +156,6 @@ type ChirpResponse struct {
 func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
     type parameters struct {
         Body    string      `json:"body"`
-        UserID  uuid.UUID   `json:"user_id"`
     }
 
     decoder := json.NewDecoder(r.Body)
@@ -172,11 +173,24 @@ func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
         return
     }
 
+    // checking if the user have a valid JWT for authentication
+    token, err := auth.GetBearerToken(r.Header)
+    if err != nil {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "token required"})
+        return
+    }
+    userID, err := auth.ValidateJWT(token, cfg.jwtSecret)
+    if err != nil {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a valid JWT required"})
+        return
+    }
+
+    // creating chirp
     cleaned := cleanProfanity(param.Body)
     
     dbChirp, err := cfg.db.CreateChirp(r.Context(), database.CreateChirpParams{
         Body:   cleaned,
-        UserID: param.UserID,
+        UserID: userID,
     })
     if err != nil {
         writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Could not create chirp"})
@@ -248,8 +262,9 @@ func (cfg *apiConfig) handlerGetChirpByID(w http.ResponseWriter, r *http.Request
 
 func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
     type parameters struct {
-        Password    string  `json:"password"`
-        Email       string  `json:"email"`
+        Password            string  `json:"password"`
+        Email               string  `json:"email"`
+        ExpiresInSeconds    int     `json:"expires_in_seconds"`
     }
 
     decoder := json.NewDecoder(r.Body)
@@ -274,11 +289,25 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
         return 
     }
 
+    // expiration time
+    expirationTime := param.ExpiresInSeconds
+    if expirationTime == 0 || expirationTime > 3600 {
+        expirationTime = 3600
+    }
+
+    // creating token
+    token, err := auth.MakeJWT(dbUser.ID, cfg.jwtSecret, time.Duration(expirationTime)*time.Second)
+    if err != nil {
+        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not create token"})
+        return
+    }
+
     resp := User{
         ID:         dbUser.ID,
         CreatedAt:  dbUser.CreatedAt,
         UpdatedAt:  dbUser.UpdatedAt,
         Email:      dbUser.Email,
+        Token:      token,
     }
     writeJSON(w, http.StatusOK, resp)
 }

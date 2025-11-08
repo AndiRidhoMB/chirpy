@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"fmt"
 	"time"
+	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/golang-jwt/jwt/v5"
@@ -34,4 +37,15 @@ func ValidateJWT(tokenString, tokenSecret string) (uuid.UUID, error) {
 		return uuid.UUID{}, err
 	}
 	return userID, nil
+}
+
+
+func GetBearerToken(headers http.Header) (string, error) {
+	prefix := "Bearer "
+
+	tokenHeader := headers.Get("Authorization")
+	if strings.HasPrefix(tokenHeader, prefix) == true {
+			return strings.TrimSpace(strings.TrimPrefix(tokenHeader, prefix)), nil
+		}
+	return "", fmt.Errorf("token not found")
 }

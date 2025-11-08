@@ -25,9 +25,11 @@ func main() {
 
 	dbQueries := database.New(db)
 	platform := os.Getenv("PLATFORM")
+	jwtSecret := os.Getenv("JWT_SECRET")
 	apiCfg := apiConfig{
 		db: dbQueries,
 		platform: platform,
+		jwtSecret : jwtSecret,
 	}
 
 	mux := http.NewServeMux()
