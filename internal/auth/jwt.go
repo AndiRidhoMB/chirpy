@@ -5,6 +5,8 @@ import (
 	"time"
 	"net/http"
 	"strings"
+	"crypto/rand"
+	"encoding/hex"
 
 	"github.com/google/uuid"
 	"github.com/golang-jwt/jwt/v5"
@@ -48,4 +50,16 @@ func GetBearerToken(headers http.Header) (string, error) {
 			return strings.TrimSpace(strings.TrimPrefix(tokenHeader, prefix)), nil
 		}
 	return "", fmt.Errorf("token not found")
+}
+
+
+func MakeRefreshToken() (string, error) {
+	key := make([]byte, 32)
+	_, err := rand.Read(key)
+	if err != nil {
+		return "", err
+	}
+
+	encodedString := hex.EncodeToString(key)
+	return encodedString, nil
 }
