@@ -239,25 +239,19 @@ func (cfg *apiConfig) handlerGetChirpByID(w http.ResponseWriter, r *http.Request
         return
     }
 
-    chirps, err := cfg.db.GetChirps(r.Context())
+    chirp, err := cfg.db.GetChirpByID(r.Context(), parsed)
     if err != nil {
-        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get the chirp"})
+        writeJSON(w, http.StatusNotFound, map[string]any{"error": "the chirp does not exist"})
         return
     }
 
-    for _, chirp := range chirps {
-        if chirp.ID == parsed {
-            writeJSON(w, http.StatusOK, ChirpResponse {
-                ID:        chirp.ID,
-                CreatedAt: chirp.CreatedAt,
-                UpdatedAt: chirp.UpdatedAt,
-                Body:      chirp.Body,
-                UserID:    chirp.UserID,
-            })
-            return
-        }
-    }
-    writeJSON(w, http.StatusNotFound, map[string]any{"error": "the chirp does not exist"})
+    writeJSON(w, http.StatusOK, ChirpResponse{
+        ID:        chirp.ID,
+        CreatedAt: chirp.CreatedAt,
+        UpdatedAt: chirp.UpdatedAt,
+        Body:      chirp.Body,
+        UserID:    chirp.UserID,
+    })
 }
 
 
@@ -452,30 +446,24 @@ func (cfg *apiConfig) handlerDeleteChirpByID(w http.ResponseWriter, r *http.Requ
         writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid chirp ID"})
         return
     }
-    chirps, err := cfg.db.GetChirps(r.Context())
+
+    chirp, err := cfg.db.GetChirpByID(r.Context(), parsed)
     if err != nil {
-        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get the chirp"})
+        writeJSON(w, http.StatusNotFound, map[string]any{"error": "chirp not found"})
         return
     }
 
-    // looking for the chirp ID in the db that match the chirpID from request and then delete it
-    for _, chirp := range chirps {
-        if chirp.ID == parsed {
-            // matching the userID from request with the chirp author's user id
-            if userID != chirp.UserID {
-                writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the author can delete the chirp"})
-                return
-            }
-
-            err = cfg.db.DeleteChirpByID(r.Context(), parsed)
-            if err != nil {
-                writeJSON(w, http.StatusBadRequest, map[string]any{"error": "failed to delete chirp"})
-                return
-            }
-            w.WriteHeader(http.StatusNoContent)
-            return
-        }
+    // matching the userID from request with the chirp author's user id
+    if userID != chirp.UserID {
+        writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the author can delete the chirp"})
+        return
     }
 
-    writeJSON(w, http.StatusNotFound, map[string]any{"error": "chirp not found"})
+    err = cfg.db.DeleteChirpByID(r.Context(), parsed)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "failed to delete chirp"})
+        return
+    }
+
+    w.WriteHeader(http.StatusNoContent)
 }
