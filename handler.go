@@ -89,7 +89,7 @@ func cleanProfanity(s string) string {
 }
 
 
-type User struct {
+type UserResponse struct {
     ID              uuid.UUID   `json:"id"`
     CreatedAt       time.Time   `json:"created_at"`
     UpdatedAt       time.Time   `json:"updated_at"`
@@ -135,7 +135,7 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request)
         return
     }
 
-    resp := User{
+    resp := UserResponse{
         ID:         dbUser.ID,
         CreatedAt:  dbUser.CreatedAt,
         UpdatedAt:  dbUser.UpdatedAt,
@@ -316,7 +316,7 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
     }
 
     // Response
-    resp := User{
+    resp := UserResponse{
         ID:            dbUser.ID,
         CreatedAt:     dbUser.CreatedAt,
         UpdatedAt:     dbUser.UpdatedAt,
@@ -359,6 +359,8 @@ func (cfg *apiConfig) handlerRevoke(w http.ResponseWriter, r *http.Request) {
         return
     }
 
+
+
     err = cfg.db.RevokeRefreshToken(r.Context(), token)
     if err != nil {
         writeJSON(w, http.StatusBadRequest, map[string]any{"error": "could not revoke refresh token"})
@@ -366,4 +368,64 @@ func (cfg *apiConfig) handlerRevoke(w http.ResponseWriter, r *http.Request) {
     }
 
     w.WriteHeader(http.StatusNoContent)
+}
+
+
+func (cfg *apiConfig) handlerUpdateUser(w http.ResponseWriter, r *http.Request) {
+    token, err := auth.GetBearerToken(r.Header)
+    if err != nil {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "access token required"})
+        return
+    }
+
+    userID, err := auth.ValidateJWT(token, cfg.jwtSecret)
+    if err != nil {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a valid JWT required"})
+        return
+    }
+
+    type parameters struct {
+        Email    string `json:"email"`
+        Password string `json:"password"`
+    }
+
+    decoder := json.NewDecoder(r.Body)
+    defer r.Body.Close()
+
+    var param parameters
+    err = decoder.Decode(&param)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
+        return
+    }
+
+    if param.Email == "" || param.Password == "" {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "email or password required"})
+        return
+    }
+
+    hashedPW, err := auth.HashPassword(param.Password)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "could not hash password"})
+        return
+    }
+
+    updatedUser, err := cfg.db.UpdateUser(r.Context(), database.UpdateUserParams{
+        Email:          param.Email,
+        HashedPassword: hashedPW,
+        ID:             userID,
+    })
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "could not update user"})
+        return  
+    }
+
+    resp := UserResponse{
+        ID:            updatedUser.ID,
+        CreatedAt:     updatedUser.CreatedAt,
+        UpdatedAt:     updatedUser.UpdatedAt,
+        Email:         updatedUser.Email,
+        Token:         token,
+    }  
+    writeJSON(w, http.StatusOK, resp)
 }
