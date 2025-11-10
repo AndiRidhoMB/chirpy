@@ -429,3 +429,53 @@ func (cfg *apiConfig) handlerUpdateUser(w http.ResponseWriter, r *http.Request) 
     }  
     writeJSON(w, http.StatusOK, resp)
 }
+
+
+func (cfg *apiConfig) handlerDeleteChirpByID(w http.ResponseWriter, r *http.Request) {
+    //checking if the token is exist and valid, and getting the user id
+    token, err := auth.GetBearerToken(r.Header)
+    if err != nil {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "access token required"})
+        return
+    }
+
+    userID, err := auth.ValidateJWT(token, cfg.jwtSecret)
+    if err != nil {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid or expired token"})
+        return
+    }
+
+    // getting the chirpID from request
+    chirpIDString := r.PathValue("chirpID")
+    parsed, err := uuid.Parse(chirpIDString)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid chirp ID"})
+        return
+    }
+    chirps, err := cfg.db.GetChirps(r.Context())
+    if err != nil {
+        writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get the chirp"})
+        return
+    }
+
+    // looking for the chirp ID in the db that match the chirpID from request and then delete it
+    for _, chirp := range chirps {
+        if chirp.ID == parsed {
+            // matching the userID from request with the chirp author's user id
+            if userID != chirp.UserID {
+                writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the author can delete the chirp"})
+                return
+            }
+
+            err = cfg.db.DeleteChirpByID(r.Context(), parsed)
+            if err != nil {
+                writeJSON(w, http.StatusBadRequest, map[string]any{"error": "failed to delete chirp"})
+                return
+            }
+            w.WriteHeader(http.StatusNoContent)
+            return
+        }
+    }
+
+    writeJSON(w, http.StatusNotFound, map[string]any{"error": "chirp not found"})
+}
