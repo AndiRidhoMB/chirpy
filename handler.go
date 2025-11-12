@@ -96,6 +96,7 @@ type UserResponse struct {
     Email           string      `json:"email"`
     Token           string      `json:"token"`
     RefreshToken    string      `json:"refresh_token"`
+    IsChirpyRed     bool        `json:"is_chirpy_red"`
 }
 
 
@@ -136,10 +137,11 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request)
     }
 
     resp := UserResponse{
-        ID:         dbUser.ID,
-        CreatedAt:  dbUser.CreatedAt,
-        UpdatedAt:  dbUser.UpdatedAt,
-        Email:      dbUser.Email,
+        ID:             dbUser.ID,
+        CreatedAt:      dbUser.CreatedAt,
+        UpdatedAt:      dbUser.UpdatedAt,
+        Email:          dbUser.Email,
+        IsChirpyRed:    dbUser.IsChirpyRed,
     }
     writeJSON(w, http.StatusCreated, resp)
 }
@@ -311,12 +313,13 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 
     // Response
     resp := UserResponse{
-        ID:            dbUser.ID,
-        CreatedAt:     dbUser.CreatedAt,
-        UpdatedAt:     dbUser.UpdatedAt,
-        Email:         dbUser.Email,
-        Token:         accessToken,
-        RefreshToken:  refreshToken,
+        ID:             dbUser.ID,
+        CreatedAt:      dbUser.CreatedAt,
+        UpdatedAt:      dbUser.UpdatedAt,
+        Email:          dbUser.Email,
+        Token:          accessToken,
+        RefreshToken:   refreshToken,
+        IsChirpyRed:    dbUser.IsChirpyRed,
     }
 
     writeJSON(w, http.StatusOK, resp)
@@ -415,11 +418,12 @@ func (cfg *apiConfig) handlerUpdateUser(w http.ResponseWriter, r *http.Request) 
     }
 
     resp := UserResponse{
-        ID:            updatedUser.ID,
-        CreatedAt:     updatedUser.CreatedAt,
-        UpdatedAt:     updatedUser.UpdatedAt,
-        Email:         updatedUser.Email,
-        Token:         token,
+        ID:             updatedUser.ID,
+        CreatedAt:      updatedUser.CreatedAt,
+        UpdatedAt:      updatedUser.UpdatedAt,
+        Email:          updatedUser.Email,
+        Token:          token,
+        IsChirpyRed:    updatedUser.IsChirpyRed,
     }  
     writeJSON(w, http.StatusOK, resp)
 }
@@ -462,6 +466,46 @@ func (cfg *apiConfig) handlerDeleteChirpByID(w http.ResponseWriter, r *http.Requ
     err = cfg.db.DeleteChirpByID(r.Context(), parsed)
     if err != nil {
         writeJSON(w, http.StatusBadRequest, map[string]any{"error": "failed to delete chirp"})
+        return
+    }
+
+    w.WriteHeader(http.StatusNoContent)
+}
+
+
+func (cfg *apiConfig) handlerWebhooks(w http.ResponseWriter, r *http.Request) {
+    type parameters struct {
+        Event   string              `json:"event"`
+        Data struct {
+            UserID string `json:"user_id"`
+        } `json:"data"`
+    }
+
+    decoder := json.NewDecoder(r.Body)
+    defer r.Body.Close()
+
+    var param parameters
+    err := decoder.Decode(&param)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
+        return
+    }
+    
+    userIDString := param.Data.UserID
+    userID, err := uuid.Parse(userIDString)
+    if err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid user ID"})
+        return
+    }
+
+    if param.Event != "user.upgraded" {
+        w.WriteHeader(http.StatusNoContent)
+        return
+    }
+
+    err = cfg.db.UpgradeUserByID(r.Context(), userID)
+    if err != nil {
+        w.WriteHeader(http.StatusNotFound)
         return
     }
 
