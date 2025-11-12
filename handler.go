@@ -213,6 +213,39 @@ func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 
 
 func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
+    // check for the optional parameter author_id
+    authorID := r.URL.Query().Get("author_id")
+
+    // if the authorID is not empty, return only the chirps posted by this author
+    if authorID != "" {
+        parsed, err := uuid.Parse(authorID)
+        if err != nil {
+            writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request"})
+            return
+        }
+
+        rows, err := cfg.db.GetChirpsByAuthorID(r.Context(), parsed)
+        if err != nil {
+            writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get chirps"})
+            return
+        }
+
+        resp := make([]ChirpResponse, 0, len(rows))
+        for _, c := range rows {
+            resp = append(resp, ChirpResponse{
+                ID:        c.ID,
+                CreatedAt: c.CreatedAt,
+                UpdatedAt: c.UpdatedAt,
+                Body:      c.Body,
+                UserID:    c.UserID,
+            })
+        }
+
+        writeJSON(w, http.StatusOK, resp)
+        return 
+    }
+
+    // if authorID not provided, return all chirps 
     rows, err := cfg.db.GetChirps(r.Context())
     if err != nil {
         writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get chirps"})
