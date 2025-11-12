@@ -26,6 +26,7 @@ type apiConfig struct {
     db              *database.Queries
     platform        string
     jwtSecret       string
+    polkaKey        string
 }
 
 
@@ -474,6 +475,16 @@ func (cfg *apiConfig) handlerDeleteChirpByID(w http.ResponseWriter, r *http.Requ
 
 
 func (cfg *apiConfig) handlerWebhooks(w http.ResponseWriter, r *http.Request) {
+    apiKey, err := auth.GetAPIKey(r.Header)
+    if err != nil {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "API key not found"})
+        return
+    }
+    if apiKey != cfg.polkaKey {
+        writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "request denied"})
+        return
+    }
+
     type parameters struct {
         Event   string              `json:"event"`
         Data struct {
@@ -485,7 +496,7 @@ func (cfg *apiConfig) handlerWebhooks(w http.ResponseWriter, r *http.Request) {
     defer r.Body.Close()
 
     var param parameters
-    err := decoder.Decode(&param)
+    err = decoder.Decode(&param)
     if err != nil {
         writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
         return
