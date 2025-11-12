@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
     "strings"
     "time"
+    "sort"
 
     "github.com/AndiRidhoMB/chirpy/internal/database"
     "github.com/AndiRidhoMB/chirpy/internal/auth"
@@ -213,6 +214,9 @@ func (cfg *apiConfig) handlerChirps(w http.ResponseWriter, r *http.Request) {
 
 
 func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
+    // check for the optional parameter sort
+    sortBy := r.URL.Query().Get("sort")
+    
     // check for the optional parameter author_id
     authorID := r.URL.Query().Get("author_id")
 
@@ -241,6 +245,10 @@ func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
             })
         }
 
+        if sortBy == "desc" {
+            sort.Slice(resp, func(i, j int) bool { return resp[i].CreatedAt.After(resp[j].CreatedAt) })
+        }
+
         writeJSON(w, http.StatusOK, resp)
         return 
     }
@@ -261,6 +269,10 @@ func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
             Body:      c.Body,
             UserID:    c.UserID,
         })
+    }
+
+    if sortBy == "desc" {
+        sort.Slice(resp, func(i, j int) bool { return resp[i].CreatedAt.After(resp[j].CreatedAt) })
     }
 
     writeJSON(w, http.StatusOK, resp)
